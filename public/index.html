@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JEV Gold Trader — XAUUSD Autonomous Trading</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="nav">
+  <div class="brand"><span class="logo"></span><b>JEV</b> GOLD TRADER</div>
+  <nav><a class="on">Trading</a><a href="#history">History</a><a href="#settings">Settings</a></nav>
+  <div class="nav-right">
+    <span class="pill" id="mkt"><i></i><span>CONNECTING</span></span>
+    <button class="btn ghost" id="btnKey">API KEY</button>
+  </div>
+</header>
+
+<section class="hero">
+  <div>
+    <div class="eyebrow">XAUUSD · AUTONOMOUS · PAPER TRADING</div>
+    <h1>The next candle, <em>decided by JEV.</em></h1>
+    <p>Market data, multi-timeframe indicators and a rendered chart are sent to the JEV model on every candle close. It answers up or down. The platform records, settles and scores every call.</p>
+  </div>
+  <div class="ticker">
+    <div class="tk-label" id="tkSym">XAU/USD</div>
+    <div class="tk-price" id="tkPrice">—</div>
+    <div class="tk-chg" id="tkChg">—</div>
+    <div class="tk-count"><span>NEXT CANDLE IN</span><b id="tkCd">--:--</b></div>
+  </div>
+</section>
+
+<main class="grid">
+  <section class="card chart-card">
+    <div class="card-h">
+      <div class="tabs" id="tfTabs"></div>
+      <div class="ohlc" id="ohlc"></div>
+    </div>
+    <div class="chart-wrap"><canvas id="chart"></canvas></div>
+  </section>
+
+  <aside class="card jev-card">
+    <div class="card-h"><span class="h">JEV DECISION</span><span class="tag" id="jevState">IDLE</span></div>
+    <div class="verdict" id="verdict">
+      <div class="arrow" id="vArrow">—</div>
+      <div class="v-txt"><b id="vDir">NO SIGNAL</b><span id="vSub">Waiting for first prediction</span></div>
+    </div>
+    <div class="bar"><div class="bar-up" id="pUp"></div><div class="bar-dn" id="pDn"></div></div>
+    <div class="bar-l"><span>UP <b id="pUpT">—</b></span><span>DOWN <b id="pDnT">—</b></span></div>
+    <dl class="kv">
+      <dt>Confidence</dt><dd id="vConf">—</dd>
+      <dt>Trend aligned</dt><dd id="vAlign">—</dd>
+      <dt>Risk level</dt><dd id="vRisk">—</dd>
+      <dt>Target candle</dt><dd id="vBar">—</dd>
+      <dt>Model</dt><dd id="vModel">—</dd>
+    </dl>
+    <div class="actions">
+      <button class="btn" id="btnPredict">PREDICT NOW</button>
+      <button class="btn ghost" id="btnAuto">AUTO: OFF</button>
+    </div>
+    <div class="img-prev"><div class="eyebrow">CHART SENT TO JEV</div><img id="imgPrev" alt=""></div>
+  </aside>
+
+  <section class="stats">
+    <div class="stat"><span>BALANCE</span><b id="sBal">$10,000.00</b></div>
+    <div class="stat"><span>NET P&amp;L</span><b id="sPnl">$0.00</b></div>
+    <div class="stat"><span>ACCURACY</span><b id="sAcc">—</b></div>
+    <div class="stat"><span>TRADES</span><b id="sN">0</b></div>
+    <div class="stat"><span>WIN / LOSS</span><b id="sWL">0 / 0</b></div>
+    <div class="stat"><span>STREAK</span><b id="sStreak">—</b></div>
+  </section>
+
+  <section class="card settings" id="settings">
+    <div class="card-h"><span class="h">CONFIGURATION</span></div>
+    <div class="form">
+      <label>JEV API Key<input type="password" id="fKey" placeholder="sk-…" autocomplete="off"></label>
+      <label>Model<select id="fModel"><option>jev-latest</option><option>jev-1.14.0</option><option>jev-1.13.0</option></select></label>
+      <label>Market data source<select id="fSource"></select></label>
+      <label>Interval<select id="fTf"></select></label>
+      <label>Min. confidence to trade<input type="number" id="fConf" min="0.5" max="0.99" step="0.01" value="0.55"></label>
+      <label>Position size (oz)<input type="number" id="fSize" min="0.01" step="0.01" value="1"></label>
+      <label class="chk"><input type="checkbox" id="fImg" checked> Send chart image to JEV (vision)</label>
+      <label class="chk"><input type="checkbox" id="fAuto"> Auto-trade on every candle close</label>
+      <div class="row">
+        <button class="btn" id="btnSave">SAVE</button>
+        <button class="btn ghost" id="btnReset">RESET ACCOUNT</button>
+      </div>
+    </div>
+    <p class="note">Paper trading only: no real orders are placed. Each call opens at the candle open and is settled at the candle close. The API key is kept in your browser's localStorage and only forwarded to api.typesafe.ai through the local server. Not financial advice.</p>
+  </section>
+
+  <section class="card history" id="history">
+    <div class="card-h"><span class="h">TRADE HISTORY</span></div>
+    <div class="tbl-w"><table>
+      <thead><tr><th>Time</th><th>TF</th><th>Call</th><th>Prob.</th><th>Entry</th><th>Exit</th><th>P&amp;L</th><th>Result</th></tr></thead>
+      <tbody id="hist"></tbody>
+    </table></div>
+  </section>
+
+  <section class="card log">
+    <div class="card-h"><span class="h">ACTIVITY LOG</span></div>
+    <pre id="log"></pre>
+  </section>
+</main>
+<footer>JEV Gold Trader · Paper trading simulator · Powered by TypeSafe JEV System One</footer>
+<script src="app.js"></script>
+</body>
+</html>
