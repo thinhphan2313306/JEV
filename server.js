@@ -8,15 +8,44 @@ const PUBLIC = path.join(__dirname, 'public');
 const JEV_URL = 'https://api.typesafe.ai/v1/systemone';
 const UA = { 'User-Agent': 'Mozilla/5.0' };
 
-const SOURCES = { binance: 'Binance', yahoo: 'Yahoo Finance' }; // yahoo: stocks, forex (EURUSD=X), indices (^GSPC), futures (GC=F), crypto (BTC-USD)
-const SYMBOL_RE = /^[A-Za-z0-9=^.\-]{1,20}$/;
+const SOURCES = { binance: 'Binance', yahoo: 'Yahoo Finance', oanda: 'OANDA Practice', twelvedata: 'Twelve Data' }; // yahoo: stocks, forex (EURUSD=X), indices (^GSPC), futures (GC=F), crypto (BTC-USD)
+const NEEDS_KEY = { oanda: true, twelvedata: true };
+const SYMBOL_RE = /^[A-Za-z0-9=^.\-_/]{1,20}$/;
 const YH_INTERVAL = { m1: ['1m', '5d'], m5: ['5m', '5d'], m15: ['15m', '1mo'], m30: ['30m', '1mo'], h1: ['60m', '3mo'], h4: ['60m', '6mo'], d1: ['1d', '2y'] };
 const BN_INTERVAL = { m1: '1m', m5: '5m', m15: '15m', m30: '30m', h1: '1h', h4: '4h', d1: '1d' };
+const OANDA_GRAN = { m1: 'M1', m5: 'M5', m15: 'M15', m30: 'M30', h1: 'H1', h4: 'H4', d1: 'D' };
+const TD_INTERVAL = { m1: '1min', m5: '5min', m15: '15min', m30: '30min', h1: '1h', h4: '4h', d1: '1day' };
+// Twelve Data's free tier allows 8 requests/min, so its responses are cached longer
+const TD_TTL = { m1: 12e3, m5: 20e3, m15: 60e3, m30: 60e3, h1: 120e3, h4: 300e3, d1: 600e3 };
+const cache = new Map();
 
-async function candles(source, symbol, tf, limit) {
+async function candles(source, symbol, tf, limit, dkey) {
   if (!SOURCES[source] || !BN_INTERVAL[tf]) throw new Error('bad source/interval');
   if (!SYMBOL_RE.test(symbol || '')) throw new Error('bad symbol');
+  if (NEEDS_KEY[source] && !dkey) throw new Error(SOURCES[source] + ' needs an API key (enter it in Configuration)');
+  const ck = [source, symbol, tf, limit, dkey ? dkey.slice(-6) : ''].join('|'), hit = cache.get(ck);
+  const ttl = source === 'twelvedata' ? TD_TTL[tf] : 2000;
+  if (hit && Date.now() - hit.at < ttl) return hit.data;
+  const data = await fetchCandles(source, symbol, tf, limit, dkey);
+  cache.set(ck, { at: Date.now(), data });
+  return data;
+}
+
+async function fetchCandles(source, symbol, tf, limit, dkey) {
   const s = { sym: symbol.toUpperCase() };
+  if (source === 'oanda') {
+    const r = await fetch(`https://api-fxpractice.oanda.com/v3/instruments/${encodeURIComponent(s.sym)}/candles?granularity=${OANDA_GRAN[tf]}&count=${Math.min(limit, 5000)}&price=M`, { headers: { Authorization: `Bearer ${dkey}` } });
+    if (r.status === 401) throw new Error('OANDA: invalid token (use a Practice account token)');
+    if (!r.ok) throw new Error(r.status === 400 ? 'OANDA: unknown instrument ' + s.sym + ' (format like XAU_USD, EUR_USD)' : 'OANDA ' + r.status);
+    return (await r.json()).candles.map(c => ({ t: Date.parse(c.time), o: +c.mid.o, h: +c.mid.h, l: +c.mid.l, c: +c.mid.c, v: c.volume }));
+  }
+  if (source === 'twelvedata') {
+    const sym = s.sym.includes('/') || !/^[A-Z]{6}$/.test(s.sym) ? s.sym : s.sym.slice(0, 3) + '/' + s.sym.slice(3);
+    const r = await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(sym)}&interval=${TD_INTERVAL[tf]}&outputsize=${Math.min(limit, 5000)}&order=ASC&timezone=UTC&apikey=${encodeURIComponent(dkey)}`);
+    const j = await r.json();
+    if (j.status === 'error' || !j.values) throw new Error('Twelve Data: ' + (j.message || r.status));
+    return j.values.map(v => ({ t: Date.parse(v.datetime.replace(' ', 'T') + 'Z'), o: +v.open, h: +v.high, l: +v.low, c: +v.close, v: +v.volume || 0 }));
+  }
   if (source === 'binance') {
     const r = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${s.sym}&interval=${BN_INTERVAL[tf]}&limit=${limit}`);
     if (!r.ok) throw new Error(r.status === 400 ? 'Binance: unknown symbol ' + s.sym : 'Binance ' + r.status);
@@ -66,7 +95,7 @@ http.createServer(async (req, res) => {
   try {
     if (u.pathname === '/api/sources') return send(res, 200, SOURCES);
     if (u.pathname === '/api/candles') {
-      const data = await candles(u.searchParams.get('source'), u.searchParams.get('symbol'), u.searchParams.get('tf'), Math.min(+u.searchParams.get('limit') || 200, 1000));
+      const data = await candles(u.searchParams.get('source'), u.searchParams.get('symbol'), u.searchParams.get('tf'), Math.min(+u.searchParams.get('limit') || 200, 1000), req.headers['x-data-key']);
       return send(res, 200, data);
     }
     if (u.pathname === '/api/jev' && req.method === 'POST') {

@@ -78,9 +78,10 @@
     <div class="form">
       <label>JEV API Key<input type="password" id="fKey" placeholder="sk-…" autocomplete="off"></label>
       <label>Model<select id="fModel"><option>jev-latest</option><option>jev-1.14.0</option><option>jev-1.13.0</option></select></label>
-      <label>Market data source<select id="fSource"><option value="binance">Binance (crypto &amp; PAXG gold token)</option><option value="yahoo">Yahoo Finance (stocks, forex, indices, futures)</option></select></label>
-      <label>Symbol<input type="text" id="fSymbol" list="symList" placeholder="PAXGUSDT, BTCUSDT, EURUSD=X, AAPL, ^GSPC, GC=F" autocomplete="off"></label>
-      <datalist id="symList"><option value="PAXGUSDT"><option value="BTCUSDT"><option value="ETHUSDT"><option value="EURUSD=X"><option value="GBPUSD=X"><option value="USDJPY=X"><option value="GC=F"><option value="SI=F"><option value="CL=F"><option value="^GSPC"><option value="^IXIC"><option value="AAPL"><option value="NVDA"><option value="TSLA"><option value="BTC-USD"></datalist>
+      <label>Market data source<select id="fSource"><option value="binance">Binance (crypto &amp; PAXG gold token)</option><option value="oanda">OANDA Practice (forex, XAU_USD, free demo token)</option><option value="twelvedata">Twelve Data (forex, XAU/USD, free key)</option><option value="yahoo">Yahoo Finance (stocks, indices, futures)</option></select></label>
+      <label id="dataKeyWrap" style="display:none"><span id="dataKeyLbl">Data API key</span><input type="password" id="fDataKey" placeholder="paste key / token" autocomplete="off"></label>
+      <label>Symbol<input type="text" id="fSymbol" list="symList" placeholder="XAU_USD, EUR/USD, PAXGUSDT, AAPL…" autocomplete="off"></label>
+      <datalist id="symList"></datalist>
       <label>Interval<select id="fTf"></select></label>
       <label>Min. confidence to trade<input type="number" id="fConf" min="0.5" max="0.99" step="0.01" value="0.55"></label>
       <label>Position size (oz)<input type="number" id="fSize" min="0.01" step="0.01" value="1"></label>

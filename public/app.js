@@ -8,14 +8,22 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
 let cfg = Object.assign({ key: '', model: 'jev-latest', source: 'binance', symbol: 'PAXGUSDT', tf: 'm5', minConf: 0.55, size: 1, spread: 0.4, img: true, auto: false }, load(LS.cfg, {}));
-if (!['binance', 'yahoo'].includes(cfg.source)) { cfg.source = 'binance'; cfg.symbol = 'PAXGUSDT'; }
+const PRESETS = {
+  binance: ['PAXGUSDT', 'BTCUSDT', 'ETHUSDT', 'SOLUSDT'],
+  yahoo: ['EURUSD=X', 'GBPUSD=X', 'USDJPY=X', 'GC=F', 'SI=F', 'CL=F', '^GSPC', '^IXIC', 'AAPL', 'NVDA', 'TSLA', 'BTC-USD'],
+  oanda: ['XAU_USD', 'XAG_USD', 'EUR_USD', 'GBP_USD', 'USD_JPY', 'AUD_USD', 'USD_CAD', 'NAS100_USD', 'SPX500_USD', 'BTC_USD'],
+  twelvedata: ['XAU/USD', 'XAG/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD', 'AAPL'],
+};
+const SRC_NAME = { binance: 'Binance', yahoo: 'Yahoo Finance', oanda: 'OANDA Practice', twelvedata: 'Twelve Data' };
+if (!PRESETS[cfg.source]) { cfg.source = 'binance'; cfg.symbol = 'PAXGUSDT'; }
+cfg.dataKeys = cfg.dataKeys || { oanda: '', twelvedata: '' };
 let acc = load(LS.acc, { balance: 10000, trades: [] });
 let pending = load(LS.pending, null);
 let candles = [], lastBarT = null, busy = false, lastPred = null, lastImg = null;
 
 const fmt = (n, d = 2) => n == null || isNaN(n) ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const px = n => fmt(n, Math.abs(n) < 1 ? 6 : Math.abs(n) < 10 ? 5 : Math.abs(n) < 1000 ? 3 : 2);
-const srcLabel = (c = cfg) => `${c.symbol} · ${c.source === 'binance' ? 'Binance' : 'Yahoo Finance'}`;
+const srcLabel = (c = cfg) => `${c.symbol} · ${SRC_NAME[c.source]}`;
 const money = n => (n < 0 ? '-$' : '$') + fmt(Math.abs(n));
 const hhmm = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 function log(msg) {
@@ -136,12 +144,12 @@ function chartImage(cs) {
 }
 
 // ---------- data ----------
-async function api(path) {
-  const r = await fetch(path), j = await r.json();
+async function api(path, headers) {
+  const r = await fetch(path, { headers }), j = await r.json();
   if (!r.ok) throw new Error(j.error || r.status);
   return j;
 }
-const getCandles = (tf, limit = 300, c = cfg) => api(`/api/candles?source=${c.source}&symbol=${encodeURIComponent(c.symbol)}&tf=${tf}&limit=${limit}`);
+const getCandles = (tf, limit = 300, c = cfg) => api(`/api/candles?source=${c.source}&symbol=${encodeURIComponent(c.symbol)}&tf=${tf}&limit=${limit}`, { 'X-Data-Key': cfg.dataKeys[c.source] || '' });
 
 async function refresh() {
   try {
@@ -276,17 +284,26 @@ function buildTabs() {
   $('tfTabs').onclick = e => { const t = e.target.dataset.tf; if (t) { cfg.tf = t; $('fTf').value = t; persist(); buildTabs(); lastBarT = null; refresh(); } };
 }
 function persist() { save(LS.cfg, cfg); }
+const needsKey = s => s === 'oanda' || s === 'twelvedata';
+function syncSourceUI() {
+  const s = $('fSource').value;
+  $('symList').innerHTML = PRESETS[s].map(x => `<option value="${x}">`).join('');
+  $('dataKeyWrap').style.display = needsKey(s) ? '' : 'none';
+  $('fDataKey').value = cfg.dataKeys[s] || '';
+  $('dataKeyLbl').textContent = s === 'oanda' ? 'OANDA Practice API token' : 'Twelve Data API key';
+}
 function applyAuto() { $('btnAuto').textContent = 'AUTO: ' + (cfg.auto ? 'ON' : 'OFF'); $('btnAuto').classList.toggle('on', cfg.auto); $('fAuto').checked = cfg.auto; }
 
 async function init() {
   $('fTf').innerHTML = TF_ORDER.map(t => `<option value="${t}">${TF_LABEL[t]}</option>`).join('');
-  const set = () => { $('fKey').value = cfg.key; $('fModel').value = cfg.model; $('fSource').value = cfg.source; $('fSymbol').value = cfg.symbol; $('fTf').value = cfg.tf; $('fConf').value = cfg.minConf; $('fSize').value = cfg.size; $('fSpread').value = cfg.spread; $('fImg').checked = cfg.img; applyAuto(); };
+  const set = () => { $('fKey').value = cfg.key; $('fModel').value = cfg.model; $('fSource').value = cfg.source; $('fSymbol').value = cfg.symbol; $('fTf').value = cfg.tf; $('fConf').value = cfg.minConf; $('fSize').value = cfg.size; $('fSpread').value = cfg.spread; $('fImg').checked = cfg.img; applyAuto(); syncSourceUI(); };
   set(); buildTabs(); renderHistory();
   $('tkSym').textContent = srcLabel();
   $('btnSave').onclick = () => {
     const symbol = $('fSymbol').value.trim().toUpperCase();
-    if (!/^[A-Z0-9=^.\-]{1,20}$/.test(symbol)) { log('Invalid symbol.'); return; }
-    cfg = { key: $('fKey').value.trim(), model: $('fModel').value, source: $('fSource').value, symbol, tf: $('fTf').value, minConf: +$('fConf').value || 0.55, size: +$('fSize').value || 1, spread: Math.max(0, +$('fSpread').value || 0), img: $('fImg').checked, auto: $('fAuto').checked };
+    if (!/^[A-Z0-9=^.\-_/]{1,20}$/.test(symbol)) { log('Invalid symbol.'); return; }
+    cfg = { ...cfg, key: $('fKey').value.trim(), model: $('fModel').value, source: $('fSource').value, symbol, tf: $('fTf').value, minConf: +$('fConf').value || 0.55, size: +$('fSize').value || 1, spread: Math.max(0, +$('fSpread').value || 0), img: $('fImg').checked, auto: $('fAuto').checked };
+    if (needsKey(cfg.source)) cfg.dataKeys[cfg.source] = $('fDataKey').value.trim();
     persist(); applyAuto(); buildTabs(); lastBarT = null; candles = []; $('tkSym').textContent = srcLabel(); log('Settings saved.'); refresh();
   };
   $('btnKey').onclick = () => { $('settings').scrollIntoView(); $('fKey').focus(); };
@@ -294,9 +311,15 @@ async function init() {
   $('btnAuto').onclick = () => { cfg.auto = !cfg.auto; persist(); applyAuto(); log('Auto-trade ' + (cfg.auto ? 'ON' : 'OFF')); if (cfg.auto) predict(true); };
   $('btnReset').onclick = () => { if (confirm('Reset paper account and history?')) { acc = { balance: 10000, trades: [] }; pending = null; save(LS.acc, acc); save(LS.pending, null); renderHistory(); } };
   window.addEventListener('resize', render);
+  $('fSource').onchange = () => {
+    const s = $('fSource').value;
+    if (!PRESETS[s].includes($('fSymbol').value.trim().toUpperCase())) $('fSymbol').value = PRESETS[s][0];
+    syncSourceUI();
+  };
   await refresh();
   if (cfg.auto && !pending) predict(true);
-  setInterval(refresh, 4000);
+  const loop = async () => { await refresh(); setTimeout(loop, cfg.source === 'twelvedata' ? 15000 : 4000); };
+  setTimeout(loop, 4000);
   setInterval(() => {
     const l = candles.at(-1); if (!l) return;
     const s = Math.max(0, Math.round((l.t + TF[cfg.tf] * 1000 - Date.now()) / 1000));
