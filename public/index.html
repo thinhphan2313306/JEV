@@ -82,6 +82,7 @@
       <label>Interval<select id="fTf"></select></label>
       <label>Min. confidence to trade<input type="number" id="fConf" min="0.5" max="0.99" step="0.01" value="0.55"></label>
       <label>Position size (oz)<input type="number" id="fSize" min="0.01" step="0.01" value="1"></label>
+      <label>Spread (price points per trade)<input type="number" id="fSpread" min="0" step="0.01" value="0.4"></label>
       <label class="chk"><input type="checkbox" id="fImg" checked> Send chart image to JEV (vision)</label>
       <label class="chk"><input type="checkbox" id="fAuto"> Auto-trade on every candle close</label>
       <div class="row">
@@ -89,7 +90,7 @@
         <button class="btn ghost" id="btnReset">RESET ACCOUNT</button>
       </div>
     </div>
-    <p class="note">Paper trading only: no real orders are placed. Each call opens at the candle open and is settled at the candle close. The API key is kept in your browser's localStorage and only forwarded to api.typesafe.ai through the local server. Not financial advice.</p>
+    <p class="note">Paper trading only: no real orders are placed. Each call opens at the candle open and is settled at the candle close; the spread is deducted from every trade (P&amp;L = (move − spread) × size). The API key is kept in your browser's localStorage and only forwarded to api.typesafe.ai through the local server. Not financial advice.</p>
   </section>
 
   <section class="card history" id="history">

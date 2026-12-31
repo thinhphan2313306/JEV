@@ -7,7 +7,7 @@ const LS = { cfg: 'jev.cfg', acc: 'jev.acc', pending: 'jev.pending' };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
-let cfg = Object.assign({ key: '', model: 'jev-latest', source: 'binance_paxg', tf: 'm5', minConf: 0.55, size: 1, img: true, auto: false }, load(LS.cfg, {}));
+let cfg = Object.assign({ key: '', model: 'jev-latest', source: 'binance_paxg', tf: 'm5', minConf: 0.55, size: 1, spread: 0.4, img: true, auto: false }, load(LS.cfg, {}));
 let acc = load(LS.acc, { balance: 10000, trades: [] });
 let pending = load(LS.pending, null);
 let candles = [], sources = {}, lastBarT = null, busy = false, lastPred = null, lastImg = null;
@@ -164,8 +164,9 @@ async function settle() {
   if (pending.tf !== cfg.tf) rows = await getCandles(pending.tf, 300);
   const last = rows.at(-1), bar = rows.find(c => c.t === pending.barT);
   if (!bar || last.t <= pending.barT) return;
-  const exit = bar.c, move = exit - pending.entry, win = move === 0 ? null : (pending.dir === 'up') === (move > 0);
-  const pnl = pending.traded ? move * (pending.dir === 'up' ? 1 : -1) * pending.size : 0;
+  const exit = bar.c, dirMove = (exit - pending.entry) * (pending.dir === 'up' ? 1 : -1);
+  const net = dirMove - (pending.spread || 0), win = net === 0 ? null : net > 0;
+  const pnl = pending.traded ? net * pending.size : 0;
   acc.balance += pnl;
   acc.trades.unshift({ ...pending, exit, win, pnl, closedAt: Date.now() });
   acc.trades = acc.trades.slice(0, 500);
@@ -221,7 +222,7 @@ async function predict(auto = false) {
     const a = j.answers, dir = a.direction.choice, prob = a.direction.probabilities?.[dir] ?? a.direction.confidence;
     const traded = prob >= cfg.minConf;
     lastPred = { dir, probs: a.direction.probabilities, conf: a.direction.confidence, aligned: a.trend_aligned?.noul, risk: a.risk, model: j.model, barT: cur.t };
-    pending = { id: crypto.randomUUID(), barT: cur.t, tf: cfg.tf, dir, prob, entry: cur.c, size: cfg.size, traded, at: Date.now() };
+    pending = { id: crypto.randomUUID(), barT: cur.t, tf: cfg.tf, dir, prob, entry: cur.c, size: cfg.size, spread: cfg.spread, traded, at: Date.now() };
     save(LS.pending, pending);
     showVerdict(); render();
     log(`JEV → ${dir.toUpperCase()} ${(prob * 100).toFixed(1)}% @ ${fmt(cur.c)} ${traded ? '(paper trade opened)' : '(below threshold, skipped)'} [${j.usage?.input_tokens ?? '?'} tok]`);
@@ -277,11 +278,11 @@ async function init() {
   sources = await api('/api/sources');
   $('fSource').innerHTML = Object.entries(sources).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   $('fTf').innerHTML = TF_ORDER.map(t => `<option value="${t}">${TF_LABEL[t]}</option>`).join('');
-  const set = () => { $('fKey').value = cfg.key; $('fModel').value = cfg.model; $('fSource').value = cfg.source; $('fTf').value = cfg.tf; $('fConf').value = cfg.minConf; $('fSize').value = cfg.size; $('fImg').checked = cfg.img; applyAuto(); };
+  const set = () => { $('fKey').value = cfg.key; $('fModel').value = cfg.model; $('fSource').value = cfg.source; $('fTf').value = cfg.tf; $('fConf').value = cfg.minConf; $('fSize').value = cfg.size; $('fSpread').value = cfg.spread; $('fImg').checked = cfg.img; applyAuto(); };
   set(); buildTabs(); renderHistory();
   $('tkSym').textContent = sources[cfg.source]?.label || 'XAU/USD';
   $('btnSave').onclick = () => {
-    cfg = { key: $('fKey').value.trim(), model: $('fModel').value, source: $('fSource').value, tf: $('fTf').value, minConf: +$('fConf').value || 0.55, size: +$('fSize').value || 1, img: $('fImg').checked, auto: $('fAuto').checked };
+    cfg = { key: $('fKey').value.trim(), model: $('fModel').value, source: $('fSource').value, tf: $('fTf').value, minConf: +$('fConf').value || 0.55, size: +$('fSize').value || 1, spread: Math.max(0, +$('fSpread').value || 0), img: $('fImg').checked, auto: $('fAuto').checked };
     persist(); applyAuto(); buildTabs(); lastBarT = null; $('tkSym').textContent = sources[cfg.source].label; log('Settings saved.'); refresh();
   };
   $('btnKey').onclick = () => { $('settings').scrollIntoView(); $('fKey').focus(); };
