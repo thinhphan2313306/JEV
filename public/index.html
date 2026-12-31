@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JEV Gold Trader — XAUUSD Autonomous Trading</title>
+<title>JEV Trader — Autonomous Paper Trading</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -11,7 +11,7 @@
 </head>
 <body>
 <header class="nav">
-  <div class="brand"><span class="logo"></span><b>JEV</b> GOLD TRADER</div>
+  <div class="brand"><span class="logo"></span><b>JEV</b> TRADER</div>
   <nav><a class="on">Trading</a><a href="#history">History</a><a href="#settings">Settings</a></nav>
   <div class="nav-right">
     <span class="pill" id="mkt"><i></i><span>CONNECTING</span></span>
@@ -21,7 +21,7 @@
 
 <section class="hero">
   <div>
-    <div class="eyebrow">XAUUSD · AUTONOMOUS · PAPER TRADING</div>
+    <div class="eyebrow">ANY SYMBOL · AUTONOMOUS · PAPER TRADING</div>
     <h1>The next candle, <em>decided by JEV.</em></h1>
     <p>Market data, multi-timeframe indicators and a rendered chart are sent to the JEV model on every candle close. It answers up or down. The platform records, settles and scores every call.</p>
   </div>
@@ -78,11 +78,13 @@
     <div class="form">
       <label>JEV API Key<input type="password" id="fKey" placeholder="sk-…" autocomplete="off"></label>
       <label>Model<select id="fModel"><option>jev-latest</option><option>jev-1.14.0</option><option>jev-1.13.0</option></select></label>
-      <label>Market data source<select id="fSource"></select></label>
+      <label>Market data source<select id="fSource"><option value="binance">Binance (crypto &amp; PAXG gold token)</option><option value="yahoo">Yahoo Finance (stocks, forex, indices, futures)</option></select></label>
+      <label>Symbol<input type="text" id="fSymbol" list="symList" placeholder="PAXGUSDT, BTCUSDT, EURUSD=X, AAPL, ^GSPC, GC=F" autocomplete="off"></label>
+      <datalist id="symList"><option value="PAXGUSDT"><option value="BTCUSDT"><option value="ETHUSDT"><option value="EURUSD=X"><option value="GBPUSD=X"><option value="USDJPY=X"><option value="GC=F"><option value="SI=F"><option value="CL=F"><option value="^GSPC"><option value="^IXIC"><option value="AAPL"><option value="NVDA"><option value="TSLA"><option value="BTC-USD"></datalist>
       <label>Interval<select id="fTf"></select></label>
       <label>Min. confidence to trade<input type="number" id="fConf" min="0.5" max="0.99" step="0.01" value="0.55"></label>
       <label>Position size (oz)<input type="number" id="fSize" min="0.01" step="0.01" value="1"></label>
-      <label>Spread (price points per trade)<input type="number" id="fSpread" min="0" step="0.01" value="0.4"></label>
+      <label>Spread (in price units, e.g. 0.4 gold / 0.0002 EURUSD)<input type="number" id="fSpread" min="0" step="0.01" value="0.4"></label>
       <label class="chk"><input type="checkbox" id="fImg" checked> Send chart image to JEV (vision)</label>
       <label class="chk"><input type="checkbox" id="fAuto"> Auto-trade on every candle close</label>
       <div class="row">
@@ -106,7 +108,8 @@
     <pre id="log"></pre>
   </section>
 </main>
-<footer>JEV Gold Trader · Paper trading simulator · Powered by TypeSafe JEV System One</footer>
+<footer>JEV Trader · Paper trading simulator · Powered by TypeSafe JEV System One</footer>
 <script src="app.js"></script>
 </body>
 </html>
+

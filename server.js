@@ -8,26 +8,23 @@ const PUBLIC = path.join(__dirname, 'public');
 const JEV_URL = 'https://api.typesafe.ai/v1/systemone';
 const UA = { 'User-Agent': 'Mozilla/5.0' };
 
-const SOURCES = {
-  // Gold futures from Yahoo Finance
-  yahoo_gc: { sym: 'GC=F', label: 'Gold Futures (GC=F) · Yahoo' },
-  // PAXG is a gold-backed token, trades 24/7 with real-time klines
-  binance_paxg: { sym: 'PAXGUSDT', label: 'PAXG/USDT (gold token) · Binance' },
-};
+const SOURCES = { binance: 'Binance', yahoo: 'Yahoo Finance' }; // yahoo: stocks, forex (EURUSD=X), indices (^GSPC), futures (GC=F), crypto (BTC-USD)
+const SYMBOL_RE = /^[A-Za-z0-9=^.\-]{1,20}$/;
 const YH_INTERVAL = { m1: ['1m', '5d'], m5: ['5m', '5d'], m15: ['15m', '1mo'], m30: ['30m', '1mo'], h1: ['60m', '3mo'], h4: ['60m', '6mo'], d1: ['1d', '2y'] };
 const BN_INTERVAL = { m1: '1m', m5: '5m', m15: '15m', m30: '30m', h1: '1h', h4: '4h', d1: '1d' };
 
-async function candles(source, tf, limit) {
-  const s = SOURCES[source];
-  if (!s || !BN_INTERVAL[tf]) throw new Error('bad source/interval');
-  if (source === 'binance_paxg') {
+async function candles(source, symbol, tf, limit) {
+  if (!SOURCES[source] || !BN_INTERVAL[tf]) throw new Error('bad source/interval');
+  if (!SYMBOL_RE.test(symbol || '')) throw new Error('bad symbol');
+  const s = { sym: symbol.toUpperCase() };
+  if (source === 'binance') {
     const r = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${s.sym}&interval=${BN_INTERVAL[tf]}&limit=${limit}`);
-    if (!r.ok) throw new Error('Binance ' + r.status);
+    if (!r.ok) throw new Error(r.status === 400 ? 'Binance: unknown symbol ' + s.sym : 'Binance ' + r.status);
     return (await r.json()).map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }));
   }
   const [iv, range] = YH_INTERVAL[tf];
   const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s.sym)}?interval=${iv}&range=${range}`, { headers: UA });
-  if (!r.ok) throw new Error('Yahoo ' + r.status);
+  if (!r.ok) throw new Error(r.status === 404 ? 'Yahoo: unknown symbol ' + s.sym : 'Yahoo ' + r.status);
   const j = (await r.json()).chart.result?.[0];
   if (!j || !j.timestamp) throw new Error('No data (market closed?)');
   const q = j.indicators.quote[0];
@@ -69,7 +66,7 @@ http.createServer(async (req, res) => {
   try {
     if (u.pathname === '/api/sources') return send(res, 200, SOURCES);
     if (u.pathname === '/api/candles') {
-      const data = await candles(u.searchParams.get('source'), u.searchParams.get('tf'), Math.min(+u.searchParams.get('limit') || 200, 1000));
+      const data = await candles(u.searchParams.get('source'), u.searchParams.get('symbol'), u.searchParams.get('tf'), Math.min(+u.searchParams.get('limit') || 200, 1000));
       return send(res, 200, data);
     }
     if (u.pathname === '/api/jev' && req.method === 'POST') {
@@ -97,4 +94,5 @@ http.createServer(async (req, res) => {
     send(res, 502, { error: String(e.message || e) + (e.cause ? ' (' + (e.cause.code || e.cause.message) + ')' : '') });
   }
 }).listen(PORT, () => console.log(`JEV Gold Trader → http://localhost:${PORT}`));
+
 

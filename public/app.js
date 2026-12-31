@@ -7,12 +7,15 @@ const LS = { cfg: 'jev.cfg', acc: 'jev.acc', pending: 'jev.pending' };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
-let cfg = Object.assign({ key: '', model: 'jev-latest', source: 'binance_paxg', tf: 'm5', minConf: 0.55, size: 1, spread: 0.4, img: true, auto: false }, load(LS.cfg, {}));
+let cfg = Object.assign({ key: '', model: 'jev-latest', source: 'binance', symbol: 'PAXGUSDT', tf: 'm5', minConf: 0.55, size: 1, spread: 0.4, img: true, auto: false }, load(LS.cfg, {}));
+if (!['binance', 'yahoo'].includes(cfg.source)) { cfg.source = 'binance'; cfg.symbol = 'PAXGUSDT'; }
 let acc = load(LS.acc, { balance: 10000, trades: [] });
 let pending = load(LS.pending, null);
-let candles = [], sources = {}, lastBarT = null, busy = false, lastPred = null, lastImg = null;
+let candles = [], lastBarT = null, busy = false, lastPred = null, lastImg = null;
 
 const fmt = (n, d = 2) => n == null || isNaN(n) ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const px = n => fmt(n, Math.abs(n) < 1 ? 6 : Math.abs(n) < 10 ? 5 : Math.abs(n) < 1000 ? 3 : 2);
+const srcLabel = (c = cfg) => `${c.symbol} · ${c.source === 'binance' ? 'Binance' : 'Yahoo Finance'}`;
 const money = n => (n < 0 ? '-$' : '$') + fmt(Math.abs(n));
 const hhmm = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 function log(msg) {
@@ -71,7 +74,7 @@ function drawChart(canvas, cs, o = {}) {
   for (let i = 0; i <= 6; i++) {
     const p = lo + (hi - lo) * i / 6, yy = y(p);
     ctx.strokeStyle = '#1c1c1c'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(pw, yy); ctx.stroke();
-    ctx.fillStyle = '#8a8a8a'; ctx.fillText(p.toFixed(2), pw + 8 * S, yy);
+    ctx.fillStyle = '#8a8a8a'; ctx.fillText(px(p), pw + 8 * S, yy);
   }
   const step = Math.ceil(cs.length / 8);
   ctx.textAlign = 'center';
@@ -102,11 +105,11 @@ function drawChart(canvas, cs, o = {}) {
     const col = o.entryDir === 'up' ? '#76b900' : '#ff4d4f';
     ctx.setLineDash([6 * S, 4 * S]); ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(0, y(o.entry)); ctx.lineTo(pw, y(o.entry)); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = col; ctx.fillRect(pw, y(o.entry) - 9 * S, padR, 18 * S);
-    ctx.fillStyle = '#000'; ctx.fillText((o.entryDir === 'up' ? '▲ ' : '▼ ') + o.entry.toFixed(2), pw + 4 * S, y(o.entry));
+    ctx.fillStyle = '#000'; ctx.fillText((o.entryDir === 'up' ? '▲ ' : '▼ ') + px(o.entry), pw + 4 * S, y(o.entry));
   }
   const lastC = cs.at(-1).c;
   ctx.fillStyle = '#fff'; ctx.fillRect(pw, y(lastC) - 9 * S, padR, 18 * S);
-  ctx.fillStyle = '#000'; ctx.fillText(lastC.toFixed(2), pw + 6 * S, y(lastC));
+  ctx.fillStyle = '#000'; ctx.fillText(px(lastC), pw + 6 * S, y(lastC));
 }
 
 function render() {
@@ -115,20 +118,20 @@ function render() {
   cv.width = r.width * dpr; cv.height = r.height * dpr;
   const view = candles.slice(-90);
   drawChart(cv, view, {
-    scale: dpr, title: `${(sources[cfg.source] || {}).label || ''} · ${TF_LABEL[cfg.tf]}`, allClose: candles.map(c => c.c),
+    scale: dpr, title: `${srcLabel()} · ${TF_LABEL[cfg.tf]}`, allClose: candles.map(c => c.c),
     entry: pending && pending.tf === cfg.tf ? pending.entry : null, entryDir: pending?.dir,
   });
   const l = candles.at(-1), p = candles.at(-2) || l, ch = l.c - p.c;
-  $('tkPrice').textContent = fmt(l.c);
-  $('tkChg').textContent = `${ch >= 0 ? '+' : ''}${fmt(ch)} (${fmt(ch / p.c * 100)}%)`;
+  $('tkPrice').textContent = px(l.c);
+  $('tkChg').textContent = `${ch >= 0 ? '+' : ''}${px(ch)} (${fmt(ch / p.c * 100)}%)`;
   $('tkChg').className = 'tk-chg ' + (ch >= 0 ? 'up' : 'dn');
-  $('ohlc').textContent = `O ${fmt(l.o)}  H ${fmt(l.h)}  L ${fmt(l.l)}  C ${fmt(l.c)}`;
+  $('ohlc').textContent = `O ${px(l.o)}  H ${px(l.h)}  L ${px(l.l)}  C ${px(l.c)}`;
 }
 
 function chartImage(cs) {
   const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 675;
   const view = cs.slice(-80);
-  drawChart(cv, view, { scale: 1.3, title: `XAUUSD ${TF_LABEL[cfg.tf]} candlestick chart, last ${view.length} closed candles (white=EMA20, orange=EMA50)`, allClose: cs.map(c => c.c) });
+  drawChart(cv, view, { scale: 1.3, title: `${cfg.symbol} ${TF_LABEL[cfg.tf]} candlestick chart, last ${view.length} closed candles (white=EMA20, orange=EMA50)`, allClose: cs.map(c => c.c) });
   return cv.toDataURL('image/png').split(',')[1];
 }
 
@@ -138,7 +141,7 @@ async function api(path) {
   if (!r.ok) throw new Error(j.error || r.status);
   return j;
 }
-const getCandles = (tf, limit = 300) => api(`/api/candles?source=${cfg.source}&tf=${tf}&limit=${limit}`);
+const getCandles = (tf, limit = 300, c = cfg) => api(`/api/candles?source=${c.source}&symbol=${encodeURIComponent(c.symbol)}&tf=${tf}&limit=${limit}`);
 
 async function refresh() {
   try {
@@ -161,7 +164,8 @@ async function settle() {
   if (!pending) return;
   const l = candles.at(-1);
   let rows = candles;
-  if (pending.tf !== cfg.tf) rows = await getCandles(pending.tf, 300);
+  const pc = pending.symbol ? pending : { ...cfg, tf: pending.tf };
+  if (pc.tf !== cfg.tf || pc.symbol !== cfg.symbol || pc.source !== cfg.source) rows = await getCandles(pc.tf, 300, pc);
   const last = rows.at(-1), bar = rows.find(c => c.t === pending.barT);
   if (!bar || last.t <= pending.barT) return;
   const exit = bar.c, dirMove = (exit - pending.entry) * (pending.dir === 'up' ? 1 : -1);
@@ -193,7 +197,7 @@ async function predict(auto = false) {
     const wins = acc.trades.filter(t => t.win !== null).slice(0, 10);
     const state = {
       task: 'Forecast the direction of the candle that is currently forming for this instrument.',
-      instrument: 'XAUUSD (gold vs US dollar)', data_source: (sources[cfg.source] || {}).label,
+      instrument: cfg.symbol, data_source: srcLabel(),
       timeframe: TF_LABEL[cfg.tf], now_utc: new Date().toISOString(),
       forming_candle: { opens_at_utc: new Date(cur.t).toISOString(), open: cur.o, current_price: cur.c, high_so_far: cur.h, low_so_far: cur.l },
       indicators_on_closed_candles: summarize(closed),
@@ -222,10 +226,10 @@ async function predict(auto = false) {
     const a = j.answers, dir = a.direction.choice, prob = a.direction.probabilities?.[dir] ?? a.direction.confidence;
     const traded = prob >= cfg.minConf;
     lastPred = { dir, probs: a.direction.probabilities, conf: a.direction.confidence, aligned: a.trend_aligned?.noul, risk: a.risk, model: j.model, barT: cur.t };
-    pending = { id: crypto.randomUUID(), barT: cur.t, tf: cfg.tf, dir, prob, entry: cur.c, size: cfg.size, spread: cfg.spread, traded, at: Date.now() };
+    pending = { id: crypto.randomUUID(), barT: cur.t, tf: cfg.tf, source: cfg.source, symbol: cfg.symbol, dir, prob, entry: cur.c, size: cfg.size, spread: cfg.spread, traded, at: Date.now() };
     save(LS.pending, pending);
     showVerdict(); render();
-    log(`JEV → ${dir.toUpperCase()} ${(prob * 100).toFixed(1)}% @ ${fmt(cur.c)} ${traded ? '(paper trade opened)' : '(below threshold, skipped)'} [${j.usage?.input_tokens ?? '?'} tok]`);
+    log(`JEV → ${dir.toUpperCase()} ${(prob * 100).toFixed(1)}% @ ${px(cur.c)} ${traded ? '(paper trade opened)' : '(below threshold, skipped)'} [${j.usage?.input_tokens ?? '?'} tok]`);
   } catch (e) { log('JEV error: ' + e.message); setState('ERROR'); }
   finally { busy = false; $('btnPredict').disabled = false; }
 }
@@ -260,8 +264,8 @@ function stats() {
   $('sStreak').textContent = done.length ? `${s} ${k ? 'W' : 'L'}` : '—';
 }
 function renderHistory() {
-  $('hist').innerHTML = acc.trades.map(t => `<tr><td>${new Date(t.barT).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}</td><td>${TF_LABEL[t.tf]}</td>
-  <td class="${t.dir === 'up' ? 'up' : 'dn'}">${t.dir === 'up' ? '▲ BUY' : '▼ SELL'}${t.traded ? '' : ' (skip)'}</td><td>${(t.prob * 100).toFixed(0)}%</td><td>${fmt(t.entry)}</td><td>${fmt(t.exit)}</td>
+  $('hist').innerHTML = acc.trades.map(t => `<tr><td>${new Date(t.barT).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}</td><td>${t.symbol || ''} ${TF_LABEL[t.tf]}</td>
+  <td class="${t.dir === 'up' ? 'up' : 'dn'}">${t.dir === 'up' ? '▲ BUY' : '▼ SELL'}${t.traded ? '' : ' (skip)'}</td><td>${(t.prob * 100).toFixed(0)}%</td><td>${px(t.entry)}</td><td>${px(t.exit)}</td>
   <td class="${t.pnl >= 0 ? 'up' : 'dn'}">${t.traded ? money(t.pnl) : '—'}</td><td class="${t.win ? 'up' : t.win === false ? 'dn' : ''}">${t.win === null ? 'FLAT' : t.win ? 'WIN' : 'LOSS'}</td></tr>`).join('');
   stats();
 }
@@ -275,15 +279,15 @@ function persist() { save(LS.cfg, cfg); }
 function applyAuto() { $('btnAuto').textContent = 'AUTO: ' + (cfg.auto ? 'ON' : 'OFF'); $('btnAuto').classList.toggle('on', cfg.auto); $('fAuto').checked = cfg.auto; }
 
 async function init() {
-  sources = await api('/api/sources');
-  $('fSource').innerHTML = Object.entries(sources).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   $('fTf').innerHTML = TF_ORDER.map(t => `<option value="${t}">${TF_LABEL[t]}</option>`).join('');
-  const set = () => { $('fKey').value = cfg.key; $('fModel').value = cfg.model; $('fSource').value = cfg.source; $('fTf').value = cfg.tf; $('fConf').value = cfg.minConf; $('fSize').value = cfg.size; $('fSpread').value = cfg.spread; $('fImg').checked = cfg.img; applyAuto(); };
+  const set = () => { $('fKey').value = cfg.key; $('fModel').value = cfg.model; $('fSource').value = cfg.source; $('fSymbol').value = cfg.symbol; $('fTf').value = cfg.tf; $('fConf').value = cfg.minConf; $('fSize').value = cfg.size; $('fSpread').value = cfg.spread; $('fImg').checked = cfg.img; applyAuto(); };
   set(); buildTabs(); renderHistory();
-  $('tkSym').textContent = sources[cfg.source]?.label || 'XAU/USD';
+  $('tkSym').textContent = srcLabel();
   $('btnSave').onclick = () => {
-    cfg = { key: $('fKey').value.trim(), model: $('fModel').value, source: $('fSource').value, tf: $('fTf').value, minConf: +$('fConf').value || 0.55, size: +$('fSize').value || 1, spread: Math.max(0, +$('fSpread').value || 0), img: $('fImg').checked, auto: $('fAuto').checked };
-    persist(); applyAuto(); buildTabs(); lastBarT = null; $('tkSym').textContent = sources[cfg.source].label; log('Settings saved.'); refresh();
+    const symbol = $('fSymbol').value.trim().toUpperCase();
+    if (!/^[A-Z0-9=^.\-]{1,20}$/.test(symbol)) { log('Invalid symbol.'); return; }
+    cfg = { key: $('fKey').value.trim(), model: $('fModel').value, source: $('fSource').value, symbol, tf: $('fTf').value, minConf: +$('fConf').value || 0.55, size: +$('fSize').value || 1, spread: Math.max(0, +$('fSpread').value || 0), img: $('fImg').checked, auto: $('fAuto').checked };
+    persist(); applyAuto(); buildTabs(); lastBarT = null; candles = []; $('tkSym').textContent = srcLabel(); log('Settings saved.'); refresh();
   };
   $('btnKey').onclick = () => { $('settings').scrollIntoView(); $('fKey').focus(); };
   $('btnPredict').onclick = () => predict(false);
@@ -300,4 +304,5 @@ async function init() {
   }, 500);
 }
 init().catch(e => log('Init failed: ' + e.message));
+
 
